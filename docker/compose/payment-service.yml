@@ -1,0 +1,16 @@
+services:
+  payment-service:
+    build: ../../backend/payment-service
+    environment:
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?Set STRIPE_SECRET_KEY on the host}
+      ORDER_SERVICE_URI: http://order-service:8083
+      INTERNAL_AUTH_JWT_SECRET: ${INTERNAL_AUTH_JWT_SECRET:-dev-only-internal-jwt-secret-change-me}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s --connect-timeout 2 http://127.0.0.1:8084/ > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    depends_on:
+      order-service:
+        condition: service_healthy

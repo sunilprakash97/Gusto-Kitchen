@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  --background: #faf8f5;
+  --foreground: #1c1917;
+  --accent: #b45309;
+  --accent-soft: rgba(180, 83, 9, 0.12);
+  --surface: #ffffff;
+  --muted: #57534e;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+}
+
+.font-serif {
+  font-family: var(--font-display), ui-serif, Georgia, serif;
+}
+
+::selection {
+  background: rgba(180, 83, 9, 0.22);
+  color: #1c1917;
+}
+
+.customer-page-gradient {
+  background:
+    radial-gradient(ellipse 110% 70% at 50% -18%, rgba(254, 243, 199, 0.28), transparent 52%),
+    radial-gradient(ellipse 85% 55% at 0% 40%, rgba(231, 229, 228, 0.45), transparent 48%),
+    radial-gradient(ellipse 90% 60% at 100% 85%, rgba(253, 230, 138, 0.14), transparent 45%),
+    radial-gradient(ellipse 140% 80% at 50% 120%, rgba(180, 83, 9, 0.04), transparent 55%),
+    var(--background);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

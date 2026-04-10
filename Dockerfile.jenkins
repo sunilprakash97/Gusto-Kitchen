@@ -1,0 +1,37 @@
+FROM jenkins/jenkins:lts-jdk21
+
+USER root
+
+# Install build tools required by this repo's Jenkins pipeline:
+# - JDK 17 for backend (Spring Boot 3.x; JDK 9 is not supported). Debian Trixie
+#   may not ship openjdk-17-jdk; use Eclipse Temurin 17 from Adoptium.
+# - Maven for backend Spring Boot services
+# - Node.js 20 + npm for frontend (Next.js + Vitest)
+# Sonar Scanner CLI (monorepo scan from repo root; see sonar-project.properties)
+ARG SONAR_SCANNER_VERSION=6.2.1.4610
+
+# Stable path for Jenkins "jdk17" tool: JAVA_HOME=/opt/jdk17
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl gnupg maven ca-certificates wget unzip docker.io \
+    && wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | gpg --dearmor -o /etc/apt/trusted.gpg.d/adoptium.gpg \
+    && echo "deb [signed-by=/etc/apt/trusted.gpg.d/adoptium.gpg] https://packages.adoptium.net/artifactory/deb bookworm main" > /etc/apt/sources.list.d/adoptium.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends temurin-17-jdk \
+    && REAL_JDK="$(ls -d /usr/lib/jvm/temurin-17-* 2>/dev/null | head -1)" \
+    && test -n "$REAL_JDK" \
+    && ln -sfn "$REAL_JDK" /opt/jdk17 \
+    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && (apt-get install -y --no-install-recommends docker-compose-plugin \
+        || apt-get install -y --no-install-recommends docker-compose-v2 \
+        || apt-get install -y --no-install-recommends docker-compose \
+        || true) \
+    && curl -fsSL -o /tmp/sonar-scanner.zip \
+      "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SONAR_SCANNER_VERSION}-linux-x64.zip" \
+    && unzip -q /tmp/sonar-scanner.zip -d /opt \
+    && ln -sfn "/opt/sonar-scanner-${SONAR_SCANNER_VERSION}-linux-x64/bin/sonar-scanner" /usr/local/bin/sonar-scanner \
+    && rm -f /tmp/sonar-scanner.zip \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+USER jenkins

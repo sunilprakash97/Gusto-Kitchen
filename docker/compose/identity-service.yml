@@ -1,0 +1,21 @@
+services:
+  identity-service:
+    build: ../../backend/identity-service
+    environment:
+      IDENTITY_DB_HOST: identity-db
+      IDENTITY_DB_PORT: "5432"
+      IDENTITY_DB_USER: ${IDENTITY_DB_USER:-identity_service}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity_service}
+      IDENTITY_DB_NAME: identity_db
+      INTERNAL_AUTH_JWT_SECRET: ${INTERNAL_AUTH_JWT_SECRET:-dev-only-internal-jwt-secret-change-me}
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+      IDENTITY_SEED_USERS: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8090/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    depends_on:
+      identity-db:
+        condition: service_healthy

@@ -1,0 +1,218 @@
+name: gusto-runtime
+
+services:
+  identity-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${IDENTITY_DB_USER:-identity_service}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity_service}
+      POSTGRES_DB: identity_db
+    ports:
+      - "${GUSTO_STACK_IDENTITY_DB_PORT:-13101}:5432"
+    volumes:
+      - identity-postgres-data:/var/lib/postgresql/data
+      - ./postgres-init/identity-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${IDENTITY_DB_USER:-identity_service} -d identity_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  order-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${ORDER_DB_USER:-order_service}
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:-order_service}
+      POSTGRES_DB: order_db
+    ports:
+      - "${GUSTO_STACK_ORDER_DB_PORT:-13102}:5432"
+    volumes:
+      - order-postgres-data:/var/lib/postgresql/data
+      - ./postgres-init/order-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ORDER_DB_USER:-order_service} -d order_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  ops-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${OPS_DB_USER:-ops_service}
+      POSTGRES_PASSWORD: ${OPS_DB_PASSWORD:-ops_service}
+      POSTGRES_DB: ops_db
+    ports:
+      - "${GUSTO_STACK_OPS_DB_PORT:-13103}:5432"
+    volumes:
+      - ops-postgres-data:/var/lib/postgresql/data
+      - ./postgres-init/ops-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${OPS_DB_USER:-ops_service} -d ops_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  kafka:
+    image: apache/kafka:3.9.1
+    hostname: kafka
+    ports:
+      - "${GUSTO_STACK_KAFKA_PORT:-13093}:9092"
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://kafka:29092,CONTROLLER://kafka:29093,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:${GUSTO_STACK_KAFKA_PORT:-13093}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+  identity-service:
+    image: gusto-runtime/identity-service:latest
+    environment:
+      IDENTITY_DB_HOST: identity-db
+      IDENTITY_DB_PORT: "5432"
+      IDENTITY_DB_USER: ${IDENTITY_DB_USER:-identity_service}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity_service}
+      IDENTITY_DB_NAME: identity_db
+      INTERNAL_AUTH_JWT_SECRET: ${INTERNAL_AUTH_JWT_SECRET:-dev-only-internal-jwt-secret-change-me}
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+      IDENTITY_SEED_USERS: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8090/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    depends_on:
+      identity-db:
+        condition: service_healthy
+
+  order-service:
+    image: gusto-runtime/order-service:latest
+    environment:
+      ORDER_DB_HOST: order-db
+      ORDER_DB_PORT: "5432"
+      ORDER_DB_USER: ${ORDER_DB_USER:-order_service}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-order_service}
+      ORDER_DB_NAME: order_db
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?Set STRIPE_SECRET_KEY in .env}
+      IDENTITY_SERVICE_URI: http://identity-service:8090
+      OPS_SERVICE_URI: http://ops-service:8086
+      INTERNAL_AUTH_JWT_SECRET: ${INTERNAL_AUTH_JWT_SECRET:-dev-only-internal-jwt-secret-change-me}
+      RESTAURANT_KAFKA_ORDER_TOPIC_REPLICATION_FACTOR: "1"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s --connect-timeout 2 http://127.0.0.1:8083/ > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 120s
+    depends_on:
+      order-db:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+
+  ops-service:
+    image: gusto-runtime/ops-service:latest
+    environment:
+      OPS_DB_HOST: ops-db
+      OPS_DB_PORT: "5432"
+      OPS_DB_USER: ${OPS_DB_USER:-ops_service}
+      OPS_DB_PASSWORD: ${OPS_DB_PASSWORD:-ops_service}
+      OPS_DB_NAME: ops_db
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_AUTH_JWT_SECRET: ${INTERNAL_AUTH_JWT_SECRET:-dev-only-internal-jwt-secret-change-me}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8086/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    depends_on:
+      ops-db:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+
+  payment-service:
+    image: gusto-runtime/payment-service:latest
+    environment:
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?Set STRIPE_SECRET_KEY in .env}
+      ORDER_SERVICE_URI: http://order-service:8083
+      INTERNAL_AUTH_JWT_SECRET: ${INTERNAL_AUTH_JWT_SECRET:-dev-only-internal-jwt-secret-change-me}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s --connect-timeout 2 http://127.0.0.1:8084/ > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    depends_on:
+      order-service:
+        condition: service_healthy
+
+  api-gateway:
+    image: gusto-runtime/api-gateway:latest
+    ports:
+      - "${GUSTO_STACK_GATEWAY_PORT:-13070}:8070"
+    environment:
+      GATEWAY_PORT: "8070"
+      OPS_SERVICE_URI: http://ops-service:8086
+      IDENTITY_SERVICE_URI: http://identity-service:8090
+      PAYMENT_SERVICE_URI: http://payment-service:8084
+      ORDER_SERVICE_URI: http://order-service:8083
+      AUTH_URL: ${AUTH_URL:-}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-}
+      GATEWAY_CORS_ALLOWED_ORIGINS: ${GATEWAY_CORS_ALLOWED_ORIGINS:-http://localhost:13000,http://127.0.0.1:13000${AUTH_URL:+,${AUTH_URL}}}
+      GATEWAY_STAFF_INGRESS_SECRET: ${STAFF_INGRESS_SECRET:-gusto-docker-staff-ingress}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8070/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 120s
+    depends_on:
+      ops-service:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+
+  frontend:
+    image: gusto-runtime/frontend:latest
+    ports:
+      - "${GUSTO_STACK_FRONTEND_PORT:-13000}:3000"
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in .env}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET in .env}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:?Set STRIPE_PUBLISHABLE_KEY in .env}
+      API_GATEWAY_BACKEND_URL: http://api-gateway:8070
+      AUTH_URL: ${AUTH_URL:-http://localhost:13000}
+      NEXTAUTH_URL: ${AUTH_URL:-http://localhost:13000}
+      STAFF_INGRESS_SECRET: ${STAFF_INGRESS_SECRET:-gusto-docker-staff-ingress}
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  identity-postgres-data:
+  order-postgres-data:
+  ops-postgres-data:
+  kafka-data:

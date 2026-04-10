@@ -1,0 +1,23 @@
+
+
+services:
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+      args:
+        API_GATEWAY_BACKEND_URL: http://api-gateway:8070
+    ports:
+      - "${GUSTO_STACK_FRONTEND_PORT:-13000}:3000"
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET on the host (e.g. openssl rand -base64 32)}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID on the host}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET on the host}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:?Set STRIPE_PUBLISHABLE_KEY on the host}
+      API_GATEWAY_BACKEND_URL: http://api-gateway:8070
+      AUTH_URL: ${AUTH_URL:-http://localhost:13000}
+      NEXTAUTH_URL: ${AUTH_URL:-http://localhost:13000}
+      STAFF_INGRESS_SECRET: ${STAFF_INGRESS_SECRET:-gusto-docker-staff-ingress}
+    depends_on:
+      api-gateway:
+        condition: service_healthy

@@ -1,0 +1,79 @@
+services:
+  jenkins:
+    build:
+      context: .
+      dockerfile: Dockerfile.jenkins
+    container_name: jenkins-local
+    restart: unless-stopped
+    user: root
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+
+      - .:/workspace/Gusto-Resto
+    environment:
+      - JAVA_OPTS=-Djenkins.install.runSetupWizard=true
+
+  identity-db:
+    image: postgres:16-alpine
+    profiles: ["stack-deps"]
+    environment:
+      POSTGRES_USER: identity_service
+      POSTGRES_PASSWORD: identity_service
+      POSTGRES_DB: identity_db
+    volumes:
+      - identity_postgres_data:/var/lib/postgresql/data
+      - ./backend/docker/postgres/identity-init:/docker-entrypoint-initdb.d:ro
+
+  order-db:
+    image: postgres:16-alpine
+    profiles: ["stack-deps"]
+    environment:
+      POSTGRES_USER: order_service
+      POSTGRES_PASSWORD: order_service
+      POSTGRES_DB: order_db
+    volumes:
+      - order_postgres_data:/var/lib/postgresql/data
+      - ./backend/docker/postgres/order-init:/docker-entrypoint-initdb.d:ro
+
+  ops-db:
+    image: postgres:16-alpine
+    profiles: ["stack-deps"]
+    environment:
+      POSTGRES_USER: ops_service
+      POSTGRES_PASSWORD: ops_service
+      POSTGRES_DB: ops_db
+    volumes:
+      - ops_postgres_data:/var/lib/postgresql/data
+      - ./backend/docker/postgres/ops-init:/docker-entrypoint-initdb.d:ro
+
+  kafka:
+    image: apache/kafka:3.9.1
+    profiles: ["stack-deps"]
+    hostname: kafka
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://kafka:29092,CONTROLLER://kafka:29093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    volumes:
+      - jenkins_kafka_data:/var/lib/kafka/data
+
+volumes:
+  jenkins_home:
+  identity_postgres_data:
+  order_postgres_data:
+  ops_postgres_data:
+  jenkins_kafka_data:

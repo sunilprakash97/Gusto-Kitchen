@@ -1,0 +1,33 @@
+services:
+  api-gateway:
+    build: ../../backend/api-gateway
+
+    ports:
+      - "${GUSTO_STACK_GATEWAY_PORT:-13070}:8070"
+    environment:
+      GATEWAY_PORT: "8070"
+      OPS_SERVICE_URI: http://ops-service:8086
+      IDENTITY_SERVICE_URI: http://identity-service:8090
+      PAYMENT_SERVICE_URI: http://payment-service:8084
+      ORDER_SERVICE_URI: http://order-service:8083
+
+      AUTH_URL: ${AUTH_URL:-}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-}
+
+      GATEWAY_CORS_ALLOWED_ORIGINS: ${GATEWAY_CORS_ALLOWED_ORIGINS:-http://localhost:13000,http://127.0.0.1:13000${AUTH_URL:+,${AUTH_URL}}}
+      GATEWAY_STAFF_INGRESS_SECRET: ${STAFF_INGRESS_SECRET:-gusto-docker-staff-ingress}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8070/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 120s
+    depends_on:
+      ops-service:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy

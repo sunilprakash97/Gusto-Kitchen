@@ -1,0 +1,12 @@
+
+
+name: gusto-resto
+
+include:
+  - path: docker/compose/infra.yml
+  - path: docker/compose/ops-service.yml
+  - path: docker/compose/identity-service.yml
+  - path: docker/compose/order-service.yml
+  - path: docker/compose/payment-service.yml
+  - path: docker/compose/api-gateway.yml
+  - path: docker/compose/frontend.yml

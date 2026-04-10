@@ -1,0 +1,23 @@
+services:
+  ops-service:
+    build: ../../backend/ops-service
+    environment:
+      OPS_DB_HOST: ops-db
+      OPS_DB_PORT: "5432"
+      OPS_DB_USER: ${OPS_DB_USER:-ops_service}
+      OPS_DB_PASSWORD: ${OPS_DB_PASSWORD:-ops_service}
+      OPS_DB_NAME: ops_db
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_AUTH_JWT_SECRET: ${INTERNAL_AUTH_JWT_SECRET:-dev-only-internal-jwt-secret-change-me}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8086/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    depends_on:
+      ops-db:
+        condition: service_healthy
+      kafka:
+        condition: service_started
